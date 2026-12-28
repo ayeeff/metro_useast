@@ -20,6 +20,7 @@ import { S3Client, GetObjectCommand, HeadObjectCommand, CopyObjectCommand, Delet
 import { Upload } from "@aws-sdk/lib-storage";
 import { detectExposedSlabs } from "../sinosphere/sinosphere-exterior-svg.mjs";
 import { selectCbdGateSites } from "../sinosphere/sinosphere-paifang-svg.mjs";
+import { selectCbdSkybridges, makeCyberpunkSkybridgeSvg, makeRainforestCanopyWalkSvg } from "./cbd-skybridges-svg.mjs";
 
 const BUCKET = process.env.R2_BUCKET || "globe";
 const OVERTURE_URL = "https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/2026-12-16.0/buildings.pmtiles";
@@ -458,6 +459,22 @@ async function runWorker(A) {
           }
         }
       } catch (e) { console.log("  cbd gate error", x14, y14, e.message); }
+    }
+
+    // Elevated building-to-building CBD skybridges (cyberpunk) & treetop canopy walks (rainforest)
+    if (A.style === "cyberpunk" || A.style === "rainforest") {
+      const bridges = selectCbdSkybridges(feats);
+      for (const br of bridges) {
+        const x0 = Math.max(0, Math.floor(Math.min(br.a.x, br.b.x) - br.bridgeH * 0.25 - 18));
+        const y0 = Math.max(0, Math.floor(Math.min(br.a.y, br.b.y) - br.bridgeH - 16));
+        const x1 = Math.min(1024, Math.ceil(Math.max(br.a.x, br.b.x) + 18));
+        const y1 = Math.min(1024, Math.ceil(Math.max(br.a.y, br.b.y) + 14));
+        if (x1 - x0 < 6 || y1 - y0 < 6) continue;
+        const svg = A.style === "cyberpunk"
+          ? makeCyberpunkSkybridgeSvg(br, { w: x1 - x0, h: y1 - y0, ox: x0, oy: y0 })
+          : makeRainforestCanopyWalkSvg(br, { w: x1 - x0, h: y1 - y0, ox: x0, oy: y0 });
+        await compositeSvg(base, paintedMask, svg, x0, y0, x1 - x0, y1 - y0, false);
+      }
     }
 
     if (feats.length === 0 && exposedSlabs.length === 0) {
