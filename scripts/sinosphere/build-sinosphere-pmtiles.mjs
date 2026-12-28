@@ -23,6 +23,7 @@ import { S3Client, GetObjectCommand, HeadObjectCommand, CopyObjectCommand, Delet
 import { Upload } from "@aws-sdk/lib-storage";
 import { makeSinosphereExteriorSvg, detectExposedSlabs, makePagodaRoofOnlySvg } from "./sinosphere-exterior-svg.mjs";
 import { selectCbdGateSites, makePaifangGateSvg } from "./sinosphere-paifang-svg.mjs";
+import { selectCbdSkybridges, makeChongqingCrystalBridgeSvg } from "../artstyle/cbd-skybridges-svg.mjs";
 
 const BUCKET = process.env.R2_BUCKET || "globe";
 const OVERTURE_URL = "https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/2026-12-16.0/buildings.pmtiles";
@@ -467,6 +468,18 @@ async function runWorker(A) {
           }
         }
       } catch (e) { console.log("  paifang gate error", x14, y14, e.message); }
+    }
+
+    // Elevated Chongqing "Crystal" horizontal tubular skybridges spanning CBD skyscrapers
+    const crystalBridges = selectCbdSkybridges(feats);
+    for (const br of crystalBridges) {
+      const x0 = Math.max(0, Math.floor(Math.min(br.a.x, br.b.x) - br.bridgeH * 0.25 - 22));
+      const y0 = Math.max(0, Math.floor(Math.min(br.a.y, br.b.y) - br.bridgeH - 20));
+      const x1 = Math.min(1024, Math.ceil(Math.max(br.a.x, br.b.x) + 22));
+      const y1 = Math.min(1024, Math.ceil(Math.max(br.a.y, br.b.y) + 16));
+      if (x1 - x0 < 6 || y1 - y0 < 6) continue;
+      const svg = makeChongqingCrystalBridgeSvg(br, { w: x1 - x0, h: y1 - y0, ox: x0, oy: y0 });
+      await compositeSvg(base, paintedMask, svg, x0, y0, x1 - x0, y1 - y0, false);
     }
 
     if (feats.length === 0 && exposedSlabs.length === 0) {

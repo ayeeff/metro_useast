@@ -43,11 +43,11 @@ function pointInRing(ring, x, y) {
 
 // Select building-to-building skybridge / canopy-walk pairs between tall CBD towers.
 export function selectCbdSkybridges(feats, opts = {}) {
-  const minTallHgt = opts.minTallHgt ?? 42;
-  const minCellTall = opts.minCellTall ?? 10;
-  const maxBridges = opts.maxBridges ?? 16;
-  const minSpacing = opts.minSpacing ?? 82;
-  const margin = opts.margin ?? 22;
+  const minTallHgt = opts.minTallHgt ?? 28;
+  const minCellTall = opts.minCellTall ?? 8;
+  const maxBridges = opts.maxBridges ?? 42;
+  const minSpacing = opts.minSpacing ?? 40;
+  const margin = opts.margin ?? 18;
 
   const tall = feats.filter(
     (f) => f.hgt >= minTallHgt && f.rings && f.rings[0] &&
@@ -57,7 +57,7 @@ export function selectCbdSkybridges(feats, opts = {}) {
 
   // Sort tallest first so iconic CBD skyscrapers get priority
   tall.sort((a, b) => b.hgt - a.hgt);
-  const pool = tall.slice(0, 90);
+  const pool = tall.slice(0, 180);
   const candidates = [];
 
   for (let i = 0; i < pool.length; i++) {
@@ -65,10 +65,10 @@ export function selectCbdSkybridges(feats, opts = {}) {
     for (let j = i + 1; j < pool.length; j++) {
       const B = pool[j];
       const cd = Math.hypot(B.cx - A.cx, B.cy - A.cy);
-      if (cd < 32 || cd > 175) continue;
+      if (cd < 26 || cd > 185) continue;
 
       const { a, b, gap } = closestAnchorPair(A.rings[0], B.rings[0]);
-      if (gap < 16 || gap > 110) continue;
+      if (gap < 12 || gap > 130) continue;
 
       const mx = (a.x + b.x) * 0.5, my = (a.y + b.y) * 0.5;
       if (mx < margin || mx > 1024 - margin || my < margin || my > 1024 - margin) continue;
@@ -77,14 +77,14 @@ export function selectCbdSkybridges(feats, opts = {}) {
       const minH = Math.min(A.hgt, B.hgt);
       let blocked = false;
       for (const f of tall) {
-        if (f === A || f === B || f.hgt < minH * 0.75) continue;
+        if (f === A || f === B || f.hgt < minH * 0.78) continue;
         if (pointInRing(f.rings[0], mx, my)) { blocked = true; break; }
       }
       if (blocked) continue;
 
-      const hFrac = 0.70 + ((A.seed ^ B.seed) % 19) * 0.009; // 0.70..0.86 of shorter tower height
-      const bridgeH = clamp(Math.min(A.hpx, B.hpx) * hFrac, 12, 54);
-      const score = (A.hgt + B.hgt) / (1 + gap * 0.02);
+      const hFrac = 0.72 + ((A.seed ^ B.seed) % 19) * 0.009; // 0.72..0.88 of shorter tower height
+      const bridgeH = clamp(Math.min(A.hpx, B.hpx) * hFrac, 11, 56);
+      const score = (A.hgt + B.hgt) / (1 + gap * 0.018);
       candidates.push({ i, j, a, b, mx, my, gap, bridgeH, seed: (A.seed ^ B.seed) >>> 0, score });
     }
   }
@@ -94,7 +94,7 @@ export function selectCbdSkybridges(feats, opts = {}) {
   const deg = new Map();
   for (const c of candidates) {
     if (chosen.length >= maxBridges) break;
-    if ((deg.get(c.i) || 0) >= 2 || (deg.get(c.j) || 0) >= 2) continue;
+    if ((deg.get(c.i) || 0) >= 3 || (deg.get(c.j) || 0) >= 3) continue;
     if (chosen.some((g) => Math.hypot(g.mx - c.mx, g.my - c.my) < minSpacing)) continue;
     chosen.push(c);
     deg.set(c.i, (deg.get(c.i) || 0) + 1);
@@ -256,6 +256,68 @@ export function makeRainforestCanopyWalkSvg(br, crop) {
 
   // Small foliage tufts perched beside the platform
   if (len >= 28) drawCanopyCluster(mid.x + nx * (halfW * 2.2), mid.y + ny * (halfW * 2.2) + 1.5, 3.0);
+
+  out.push("</svg>");
+  return out.join("");
+}
+
+// ---- Sinosphere Chongqing "Crystal" Horizontal Tubular Skybridge (Raffles City Chongqing) ----
+// Cylindrical glass-and-silver-steel ribbed tube cantilevering across tower tops with curved glass
+// spine highlight, white steel hoop ribs, rounded observation prows, and interior sky-garden trees.
+export function makeChongqingCrystalBridgeSvg(br, crop) {
+  const { w: W, h: H, ox, oy } = crop;
+  const ax = br.a.x - ox, ay = br.a.y - oy;
+  const bx = br.b.x - ox, by = br.b.y - oy;
+  const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len, uy = dy / len;
+  const nx = -uy, ny = ux;
+  const rad = clamp(len * 0.11, 3.6, 5.8); // cylindrical tube radius
+  const lift = (x, y, h) => ({ x: x - 0.16 * h, y: y - h });
+
+  // Cantilever ends 5px past each tower edge like Raffles City Chongqing's overhanging observation decks
+  const pA = lift(ax - ux * 5.5, ay - uy * 5.5, br.bridgeH);
+  const pB = lift(bx + ux * 5.5, by + uy * 5.5, br.bridgeH);
+  const out = ['<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '">'];
+
+  // 1) Cast shadow on the street below
+  out.push('<path d="M' + f1(ax + 3.5) + "," + f1(ay + 4.5) + "L" + f1(bx + 3.5) + "," + f1(by + 4.5) + '" stroke="#231f19" stroke-opacity="0.30" stroke-width="' + f1(rad * 2.1) + '" stroke-linecap="round"/>');
+
+  // 2) Silver-white steel underside hull (curved lower belly of the cylinder)
+  const hullOff = rad * 0.48;
+  out.push('<path d="M' + f1(pA.x) + "," + f1(pA.y + hullOff) + "L" + f1(pB.x) + "," + f1(pB.y + hullOff) + '" stroke="#231f19" stroke-width="' + f1(rad * 2.2) + '" stroke-linecap="round"/>');
+  out.push('<path d="M' + f1(pA.x) + "," + f1(pA.y + hullOff) + "L" + f1(pB.x) + "," + f1(pB.y + hullOff) + '" stroke="#b7c2c4" stroke-width="' + f1(rad * 1.9) + '" stroke-linecap="round"/>');
+
+  // 3) Main jade-teal glazed cylindrical glass body
+  out.push('<path d="M' + f1(pA.x) + "," + f1(pA.y) + "L" + f1(pB.x) + "," + f1(pB.y) + '" stroke="#231f19" stroke-width="' + f1(rad * 2.05) + '" stroke-linecap="round"/>');
+  out.push('<path d="M' + f1(pA.x) + "," + f1(pA.y) + "L" + f1(pB.x) + "," + f1(pB.y) + '" stroke="#4b6f73" stroke-width="' + f1(rad * 1.78) + '" stroke-linecap="round"/>');
+  // Sunlit celadon/silver glass spine along upper ridge of cylinder
+  out.push('<path d="M' + f1(pA.x) + "," + f1(pA.y - rad * 0.32) + "L" + f1(pB.x) + "," + f1(pB.y - rad * 0.32) + '" stroke="#aeccbd" stroke-width="' + f1(rad * 0.72) + '" stroke-linecap="round"/>');
+  out.push('<path d="M' + f1(pA.x) + "," + f1(pA.y - rad * 0.45) + "L" + f1(pB.x) + "," + f1(pB.y - rad * 0.45) + '" stroke="#f4f8f7" stroke-opacity="0.78" stroke-width="' + f1(rad * 0.28) + '" stroke-linecap="round"/>');
+
+  // 4) Interior sky-garden trees visible inside the cantilevered observation prows
+  for (const pt of [pA, pB]) {
+    out.push('<circle cx="' + f1(pt.x) + '" cy="' + f1(pt.y + 0.4) + '" r="' + f1(rad * 0.62) + '" fill="#50613d" stroke="#231f19" stroke-width="0.4"/>');
+    out.push('<circle cx="' + f1(pt.x - 0.5) + '" cy="' + f1(pt.y - 0.2) + '" r="' + f1(rad * 0.36) + '" fill="#819351"/>');
+  }
+
+  // 5) Signature silver-white curved steel ring ribs wrapping the entire Chongqing Crystal tube
+  const totalLen = Math.hypot(pB.x - pA.x, pB.y - pA.y) || 1;
+  const nRings = clamp(Math.floor(totalLen / 4.2), 5, 22);
+  for (let k = 0; k <= nRings; k++) {
+    const t = k / nRings;
+    const rx = pA.x + (pB.x - pA.x) * t, ry = pA.y + (pB.y - pA.y) * t;
+    // Slight curved arc rib across the tube width
+    const r1x = rx + nx * rad * 0.92, r1y = ry + ny * rad * 0.92;
+    const r2x = rx - nx * rad * 0.92, r2y = ry - ny * rad * 0.92;
+    const ctrlX = rx, ctrlY = ry - rad * 0.55;
+    out.push('<path d="M' + f1(r1x) + "," + f1(r1y) + "Q" + f1(ctrlX) + "," + f1(ctrlY) + " " + f1(r2x) + "," + f1(r2y) + '" fill="none" stroke="#e8eff0" stroke-opacity="0.88" stroke-width="' + (k === 0 || k === nRings ? "1.05" : "0.72") + '"/>');
+  }
+
+  // Open-truss rounded observation prow rings at both ends
+  for (const pt of [pA, pB]) {
+    out.push('<circle cx="' + f1(pt.x) + '" cy="' + f1(pt.y) + '" r="' + f1(rad * 0.92) + '" fill="none" stroke="#e8eff0" stroke-width="0.95"/>');
+    out.push('<circle cx="' + f1(pt.x) + '" cy="' + f1(pt.y) + '" r="' + f1(rad * 0.98) + '" fill="none" stroke="#231f19" stroke-opacity="0.55" stroke-width="0.45"/>');
+  }
 
   out.push("</svg>");
   return out.join("");
