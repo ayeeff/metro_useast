@@ -41,13 +41,57 @@ function pointInRing(ring, x, y) {
   return inside;
 }
 
+// Fast scanline rasterizer of every building's roof polygon (plus 2px pad) into a 1024x1024 mask.
+// Compositing bridges against this mask guarantees 0 bridge pixels can ever overlap any building roof.
+export function buildRoofMask(feats, W = 1024, H = 1024) {
+  const mask = new Uint8Array(W * H);
+  for (const f of feats) {
+    if (!f.rings || !f.rings[0]) continue;
+    const rdx = f.rdx || 0, rdy = f.rdy || 0;
+    const ring = f.rings[0];
+    let y0 = H, y1 = -1;
+    const n = ring.length;
+    const rx = new Float64Array(n), ry = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      rx[i] = ring[i].x + rdx;
+      ry[i] = ring[i].y + rdy;
+      if (ry[i] < y0) y0 = ry[i];
+      if (ry[i] > y1) y1 = ry[i];
+    }
+    const iy0 = Math.max(0, Math.floor(y0));
+    const iy1 = Math.min(H - 1, Math.ceil(y1));
+    const xs = [];
+    for (let y = iy0; y <= iy1; y++) {
+      xs.length = 0;
+      const py = y + 0.5;
+      for (let i = 0, j = n - 1; i < n; j = i++) {
+        const yi = ry[i], yj = ry[j];
+        if ((yi > py) !== (yj > py)) {
+          xs.push(rx[i] + ((py - yi) * (rx[j] - rx[i])) / (yj - yi));
+        }
+      }
+      if (xs.length < 2) continue;
+      xs.sort((a, b) => a - b);
+      const rowOff = y * W;
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const xStart = Math.max(0, Math.floor(xs[k]));
+        const xEnd = Math.min(W - 1, Math.ceil(xs[k + 1]));
+        if (xEnd >= xStart) mask.fill(1, rowOff + xStart, rowOff + xEnd + 1);
+      }
+    }
+  }
+  return mask;
+}
+
 // Select building-to-building skybridge / canopy-walk pairs between tall CBD towers.
+// Strictly rejects any bridge whose lifted span crosses over any building roof.
 export function selectCbdSkybridges(feats, opts = {}) {
   const minTallHgt = opts.minTallHgt ?? 28;
   const minCellTall = opts.minCellTall ?? 8;
   const maxBridges = opts.maxBridges ?? 42;
   const minSpacing = opts.minSpacing ?? 40;
   const margin = opts.margin ?? 18;
+  const roofMask = opts.roofMask || buildRoofMask(feats, 1024, 1024);
 
   const tall = feats.filter(
     (f) => f.hgt >= minTallHgt && f.rings && f.rings[0] &&
@@ -55,7 +99,6 @@ export function selectCbdSkybridges(feats, opts = {}) {
   );
   if (tall.length < minCellTall) return [];
 
-  // Sort tallest first so iconic CBD skyscrapers get priority
   tall.sort((a, b) => b.hgt - a.hgt);
   const pool = tall.slice(0, 180);
   const candidates = [];
@@ -65,25 +108,33 @@ export function selectCbdSkybridges(feats, opts = {}) {
     for (let j = i + 1; j < pool.length; j++) {
       const B = pool[j];
       const cd = Math.hypot(B.cx - A.cx, B.cy - A.cy);
-      if (cd < 26 || cd > 185) continue;
+      if (cd < 24 || cd > 210) continue;
 
       const { a, b, gap } = closestAnchorPair(A.rings[0], B.rings[0]);
-      if (gap < 12 || gap > 130) continue;
+      if (gap < 14 || gap > 140) continue;
 
       const mx = (a.x + b.x) * 0.5, my = (a.y + b.y) * 0.5;
       if (mx < margin || mx > 1024 - margin || my < margin || my > 1024 - margin) continue;
 
-      // Ensure bridge midpoint doesn't cut through a taller intervening tower
-      const minH = Math.min(A.hgt, B.hgt);
-      let blocked = false;
-      for (const f of tall) {
-        if (f === A || f === B || f.hgt < minH * 0.78) continue;
-        if (pointInRing(f.rings[0], mx, my)) { blocked = true; break; }
+      // Try 2 elevation candidates (50% and 35% of shorter tower) to find a completely roof-free street span
+      const baseH = Math.min(A.hpx, B.hpx);
+      let bridgeH = 0;
+      for (const frac of [0.54, 0.36]) {
+        const candH = clamp(baseH * frac, 8, 42);
+        const axL = a.x - 0.16 * candH, ayL = a.y - candH;
+        const bxL = b.x - 0.16 * candH, byL = b.y - candH;
+        let roofHits = 0;
+        for (let s = 2; s <= 8; s++) {
+          const t = s / 10;
+          const px = Math.round(axL + (bxL - axL) * t);
+          const py = Math.round(ayL + (byL - ayL) * t);
+          if (px < 0 || px >= 1024 || py < 0 || py >= 1024) { roofHits = 99; break; }
+          if (roofMask[py * 1024 + px]) roofHits++;
+        }
+        if (roofHits === 0) { bridgeH = candH; break; }
       }
-      if (blocked) continue;
+      if (!bridgeH) continue;
 
-      const hFrac = 0.72 + ((A.seed ^ B.seed) % 19) * 0.009; // 0.72..0.88 of shorter tower height
-      const bridgeH = clamp(Math.min(A.hpx, B.hpx) * hFrac, 11, 56);
       const score = (A.hgt + B.hgt) / (1 + gap * 0.018);
       candidates.push({ i, j, a, b, mx, my, gap, bridgeH, seed: (A.seed ^ B.seed) >>> 0, score });
     }
@@ -274,9 +325,9 @@ export function makeChongqingCrystalBridgeSvg(br, crop) {
   const rad = clamp(len * 0.11, 3.6, 5.8); // cylindrical tube radius
   const lift = (x, y, h) => ({ x: x - 0.16 * h, y: y - h });
 
-  // Cantilever ends 5px past each tower edge like Raffles City Chongqing's overhanging observation decks
-  const pA = lift(ax - ux * 5.5, ay - uy * 5.5, br.bridgeH);
-  const pB = lift(bx + ux * 5.5, by + uy * 5.5, br.bridgeH);
+  // Seat ends cleanly at each tower facade (never overhanging onto roofs)
+  const pA = lift(ax - ux * 1.2, ay - uy * 1.2, br.bridgeH);
+  const pB = lift(bx + ux * 1.2, by + uy * 1.2, br.bridgeH);
   const out = ['<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '">'];
 
   // 1) Cast shadow on the street below

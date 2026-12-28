@@ -20,7 +20,7 @@ import { S3Client, GetObjectCommand, HeadObjectCommand, CopyObjectCommand, Delet
 import { Upload } from "@aws-sdk/lib-storage";
 import { detectExposedSlabs } from "../sinosphere/sinosphere-exterior-svg.mjs";
 import { selectCbdGateSites } from "../sinosphere/sinosphere-paifang-svg.mjs";
-import { selectCbdSkybridges, makeCyberpunkSkybridgeSvg, makeRainforestCanopyWalkSvg } from "./cbd-skybridges-svg.mjs";
+import { selectCbdSkybridges, buildRoofMask, makeCyberpunkSkybridgeSvg, makeRainforestCanopyWalkSvg } from "./cbd-skybridges-svg.mjs";
 
 const BUCKET = process.env.R2_BUCKET || "globe";
 const OVERTURE_URL = "https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/2026-12-16.0/buildings.pmtiles";
@@ -307,7 +307,7 @@ async function runWorker(A) {
     tilesWritten++;
   };
 
-  const compositeSvg = async (base, paintedMask, svg, x0, y0, w, h, markPainted) => {
+  const compositeSvg = async (base, paintedMask, svg, x0, y0, w, h, markPainted, clipMask = null) => {
     const { data: rast, info } = await sharp(Buffer.from(svg)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     if (info.width !== w || info.height !== h || info.channels !== 4) return false;
     let any = false;
@@ -316,6 +316,7 @@ async function runWorker(A) {
       for (let xx = 0; xx < w; xx++, ti += 4, bi += 3, mi++) {
         const a = rast[ti + 3];
         if (a === 0) continue;
+        if (clipMask && clipMask[mi]) continue;
         const al = a / 255, ia = 1 - al;
         base[bi] = Math.round(base[bi] * ia + rast[ti] * al);
         base[bi + 1] = Math.round(base[bi + 1] * ia + rast[ti + 1] * al);
@@ -462,8 +463,10 @@ async function runWorker(A) {
     }
 
     // Elevated building-to-building CBD skybridges (cyberpunk) & treetop canopy walks (rainforest)
+    // Strictly clipped against roofMask so bridges NEVER overlap the top of any building.
     if (A.style === "cyberpunk" || A.style === "rainforest") {
-      const bridges = selectCbdSkybridges(feats);
+      const roofMask = buildRoofMask(feats, 1024, 1024);
+      const bridges = selectCbdSkybridges(feats, { roofMask });
       for (const br of bridges) {
         const x0 = Math.max(0, Math.floor(Math.min(br.a.x, br.b.x) - br.bridgeH * 0.25 - 18));
         const y0 = Math.max(0, Math.floor(Math.min(br.a.y, br.b.y) - br.bridgeH - 16));
@@ -473,7 +476,7 @@ async function runWorker(A) {
         const svg = A.style === "cyberpunk"
           ? makeCyberpunkSkybridgeSvg(br, { w: x1 - x0, h: y1 - y0, ox: x0, oy: y0 })
           : makeRainforestCanopyWalkSvg(br, { w: x1 - x0, h: y1 - y0, ox: x0, oy: y0 });
-        await compositeSvg(base, paintedMask, svg, x0, y0, x1 - x0, y1 - y0, false);
+        await compositeSvg(base, paintedMask, svg, x0, y0, x1 - x0, y1 - y0, false, roofMask);
       }
     }
 
