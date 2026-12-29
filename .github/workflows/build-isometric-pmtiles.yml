@@ -1,10 +1,10 @@
-name: build-exterior48-pmtiles
+name: build-isometric-pmtiles
 
 on:
   workflow_dispatch:
     inputs:
       slug:
-        description: "City slug (e.g. newyork, melbourne, london) -> updates <slug>-whitebox-topdown-exterior48.pmtiles"
+        description: "City slug (e.g. newyork, melbourne, london) -> updates <slug>-isometric.pmtiles"
         required: true
         default: "newyork"
         type: string
@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-exterior48-pmtiles-${{ github.repository }}-${{ inputs.slug }}
+  group: build-isometric-pmtiles-${{ github.repository }}-${{ inputs.slug }}
   cancel-in-progress: false
 
 jobs:
@@ -46,7 +46,7 @@ jobs:
         with:
           node-version: "22"
       - run: npm install --no-save --no-audit --no-fund sharp pmtiles @mapbox/vector-tile pbf polygon-clipping @aws-sdk/client-s3 @aws-sdk/lib-storage
-      - name: Render exterior48 pitched-roof shard ${{ matrix.part }}/16 for ${{ inputs.slug }}
+      - name: Render isometric pitched-roof shard ${{ matrix.part }}/16 for ${{ inputs.slug }}
         run: |
           node scripts/exterior48/build-exterior48-pmtiles.mjs \
             --worker \
@@ -72,7 +72,7 @@ jobs:
         with:
           node-version: "22"
       - run: npm install --no-save --no-audit --no-fund sharp pmtiles @mapbox/vector-tile pbf polygon-clipping @aws-sdk/client-s3 @aws-sdk/lib-storage
-      - name: Assemble, backup, and upload ${{ inputs.slug }}-whitebox-topdown-exterior48.pmtiles to R2 globe
+      - name: Assemble, backup, and upload ${{ inputs.slug }}-isometric.pmtiles to R2 globe
         run: |
           node scripts/exterior48/build-exterior48-pmtiles.mjs \
             --assemble \

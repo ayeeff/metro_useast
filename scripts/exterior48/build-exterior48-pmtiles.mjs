@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // scripts/exterior48/build-exterior48-pmtiles.mjs
-// Rebuilds R2 globe `data/<slug>-2d/<slug>-whitebox-topdown-exterior48.pmtiles` from
+// Rebuilds R2 globe `data/<slug>-2d/<slug>-isometric.pmtiles` from
 // `data/<slug>-2d/<slug>-whitebox-topdown.pmtiles` using iso-exterior-svg.mjs (48-color palette
 // + isometric pitched roofs with ridges, shingle seams, dormers, and chimneys on non-skyscrapers < 35m).
 // Automatically backs up existing R2 target to backups/pmtiles/<YYYYMMDD>/ before overwriting.
@@ -599,14 +599,14 @@ async function runAssemble(A) {
   }
   const rootGz = gzipSync(serializeDirectory(rootEntries), { level: 9 });
   const meta = {
-    name: `${A.slug}-whitebox-topdown-exterior48`, format: "webp", type: "baselayer",
+    name: `${A.slug}-isometric`, format: "webp", type: "baselayer",
     minzoom: String(srcH.minZoom), maxzoom: String(srcH.maxZoom),
     version: "whitebox-topdown-exterior-v3-48c-pitched",
     description: `${A.slug}-whitebox-topdown re-skinned in isometric.nyc 48-color SVG palette with isometric pitched roofs (ridges, shingle seams, dormers, chimneys) on non-skyscrapers (<35m) and flat parapet/penthouse roofs on tall towers (seed ${A.seed})`,
   };
   const metaGz = gzipSync(Buffer.from(JSON.stringify(meta)), { level: 9 });
 
-  const outPath = path.join(tmpDir, `${A.slug}-whitebox-topdown-exterior48.pmtiles`);
+  const outPath = path.join(tmpDir, `${A.slug}-isometric.pmtiles`);
   const header = Buffer.alloc(127);
   header.write("PMTiles", 0, "ascii"); header.writeUInt8(3, 7);
   const w64 = (o2, v) => { header.writeUInt32LE(v >>> 0, o2); header.writeUInt32LE(Math.floor(v / 4294967296) >>> 0, o2 + 4); };
@@ -651,10 +651,10 @@ async function runAssemble(A) {
   console.log(`[assemble] verified PMTiles v3: tiles=${vh.numAddressedTiles}`);
 
   // Mandatory pre-patch backup before overwriting live R2 target
-  const destKey = `data/${A.slug}-2d/${A.slug}-whitebox-topdown-exterior48.pmtiles`;
+  const destKey = `data/${A.slug}-2d/${A.slug}-isometric.pmtiles`;
   if (await headExists(s3, destKey)) {
     const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-    const backupKey = `backups/pmtiles/${ymd}/${A.slug}-whitebox-topdown-exterior48.pmtiles`;
+    const backupKey = `backups/pmtiles/${ymd}/${A.slug}-isometric.pmtiles`;
     console.log(`[assemble] backing up r2:${BUCKET}/${destKey} -> r2:${BUCKET}/${backupKey}`);
     await s3.send(new CopyObjectCommand({ Bucket: BUCKET, CopySource: `${BUCKET}/${destKey}`, Key: backupKey }));
   }
