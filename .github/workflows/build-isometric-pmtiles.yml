@@ -48,7 +48,7 @@ jobs:
       - run: npm install --no-save --no-audit --no-fund sharp pmtiles @mapbox/vector-tile pbf polygon-clipping @aws-sdk/client-s3 @aws-sdk/lib-storage
       - name: Render isometric pitched-roof shard ${{ matrix.part }}/16 for ${{ inputs.slug }}
         run: |
-          node scripts/exterior48/build-exterior48-pmtiles.mjs \
+          node scripts/isometric/build-isometric-pmtiles.mjs \
             --worker \
             --slug "${{ inputs.slug }}" \
             --part ${{ matrix.part }} \
@@ -74,7 +74,7 @@ jobs:
       - run: npm install --no-save --no-audit --no-fund sharp pmtiles @mapbox/vector-tile pbf polygon-clipping @aws-sdk/client-s3 @aws-sdk/lib-storage
       - name: Assemble, backup, and upload ${{ inputs.slug }}-isometric.pmtiles to R2 globe
         run: |
-          node scripts/exterior48/build-exterior48-pmtiles.mjs \
+          node scripts/isometric/build-isometric-pmtiles.mjs \
             --assemble \
             --slug "${{ inputs.slug }}" \
             --parts 16 \
